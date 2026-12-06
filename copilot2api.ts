@@ -283,7 +283,12 @@ async function generateImages(
     if (!options?.apiKey) throw new Error(`No API key for provider: ${model.provider}`);
     const prompt = context.input.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
     const images = context.input.filter((block) => block.type === "image");
-    const params = { model: model.id, prompt };
+    const params = {
+      model: model.id,
+      prompt,
+      ...(options.size && { size: options.size }),
+      ...(options.aspectRatio && { aspect_ratio: options.aspectRatio }),
+    };
     const payload = ((await options.onPayload?.(params, model)) ?? params) as Record<string, unknown>;
     const request = imagesRequest(payload, images);
     const response = await (options.fetch ?? fetch)(`${model.baseUrl}/${request.path}`, {
