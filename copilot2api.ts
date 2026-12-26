@@ -302,12 +302,19 @@ async function generateImages(
     const body = (await response.json()) as {
       data?: { b64_json?: string }[];
       output_format?: string;
-      usage?: { input_tokens?: number; output_tokens?: number };
+      usage?: { input_tokens?: number; output_tokens?: number; output_tokens_details?: { image_tokens?: number } };
     };
     if (body.usage) {
-      const { input_tokens: input = 0, output_tokens: output = 0 } = body.usage;
-      const cost = { ...ZERO_COST, total: 0 };
-      result.usage = { input, output, cacheRead: 0, cacheWrite: 0, totalTokens: input + output, cost };
+      const { input_tokens: input = 0, output_tokens: output = 0, output_tokens_details: details } = body.usage;
+      result.usage = {
+        input,
+        output,
+        ...(details?.image_tokens !== undefined && { imageOutput: details.image_tokens }),
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: input + output,
+        cost: { ...ZERO_COST, total: 0 },
+      };
     }
     const mimeType = `image/${body.output_format ?? "png"}`;
     for (const { b64_json: data } of body.data ?? []) {
