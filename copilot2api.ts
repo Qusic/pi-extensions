@@ -103,7 +103,7 @@ async function fetchLiveModels(apiRoot: string, token: string, signal: AbortSign
   });
   if (!response.ok) throw await requestError("/v1/models", response);
   const payload = (await response.json()) as { data?: unknown };
-  if (!Array.isArray(payload.data)) throw new Error("copilot2api /v1/models returned an invalid response.");
+  if (!Array.isArray(payload.data)) throw new Error("copilot2api /v1/models returned an invalid response");
   return payload.data as LiveModel[];
 }
 
@@ -118,13 +118,12 @@ function baseUrlOf(apiRoot: string, api: string): string {
   return api === "anthropic-messages" ? apiRoot : `${apiRoot}/v1`;
 }
 
-function resolveApi(live: LiveModel): ChatApi {
+function resolveApi(live: LiveModel, inheritedApi?: string): ChatApi {
   const endpoints = endpointsOf(live);
-  for (const [endpoint, api] of CHAT_ENDPOINTS) {
-    if (endpoints.has(endpoint)) return api;
-  }
-  const inheritedApi = CHAT_ENDPOINTS.find(([, api]) => api === COPILOT_CHAT_MODELS.get(live.id)?.api)?.[1];
-  if (inheritedApi) return inheritedApi;
+  const native = CHAT_ENDPOINTS.find(([endpoint]) => endpoints.has(endpoint))?.[1];
+  if (native) return native;
+  const inherited = CHAT_ENDPOINTS.find(([, api]) => api === inheritedApi)?.[1];
+  if (inherited) return inherited;
   const vendor = live.vendor?.toLowerCase() ?? "";
   if (vendor.includes("anthropic")) return "anthropic-messages";
   if (vendor.includes("openai")) return "openai-responses";
@@ -178,10 +177,10 @@ function compatOf(live: LiveModel, api: ChatApi): Model<ChatApi>["compat"] {
 
 function toChatModel(live: LiveModel, apiRoot: string): Model<ChatApi> | undefined {
   const supports = live.capabilities?.supports;
-  // The model picker lists the chat models Copilot offers; other types never appear in it.
+  // Copilot offers the chat models its model picker lists.
   if (!live.model_picker_enabled || supports?.tool_calls === false) return undefined;
   const inherited = COPILOT_CHAT_MODELS.get(live.id);
-  const api = resolveApi(live);
+  const api = resolveApi(live, inherited?.api);
   return {
     id: live.id,
     name: live.name ?? inherited?.name ?? live.id,
@@ -203,17 +202,17 @@ function toClassifierModel(live: LiveModel, apiRoot: string): ClassifierModel<Cl
   const endpoints = endpointsOf(live);
   const api = CLASSIFIER_ENDPOINTS.find(([endpoint]) => endpoints.has(endpoint))?.[1];
   if (!api) return undefined;
-  const builtin = COPILOT_CLASSIFIER_MODELS.get(live.id);
+  const inherited = COPILOT_CLASSIFIER_MODELS.get(live.id);
   return {
     type: "classifier",
     id: live.id,
-    name: live.name ?? builtin?.name ?? live.id,
+    name: live.name ?? inherited?.name ?? live.id,
     api,
     provider: PROVIDER,
     baseUrl: baseUrlOf(apiRoot, api),
-    input: builtin?.input ?? ["text"],
-    cost: builtin?.cost ?? ZERO_COST,
-    contextWindow: live.capabilities?.limits?.max_prompt_tokens ?? builtin?.contextWindow ?? 32768,
+    input: inherited?.input ?? ["text"],
+    cost: inherited?.cost ?? ZERO_COST,
+    contextWindow: live.capabilities?.limits?.max_prompt_tokens ?? inherited?.contextWindow ?? 32768,
   };
 }
 
@@ -348,14 +347,12 @@ export function createCopilot2ApiProvider() {
               placeholder: "http://127.0.0.1:7777/api/<account-id>",
             }),
           );
-          const token = (
-            await interaction.prompt({ type: "secret", message: "API token" })
-          ).trim();
+          const token = (await interaction.prompt({ type: "secret", message: "API token" })).trim();
           if (!token) throw new Error("API token is required.");
           interaction.notify({ type: "progress", message: "Checking endpoint and loading models..." });
           const models = buildModels(await fetchLiveModels(apiRoot, token, interaction.signal), apiRoot);
           if (!models.some((model) => isModelType(model, "chat"))) {
-            throw new Error("copilot2api returned no selectable chat models.");
+            throw new Error("copilot2api returned no selectable chat models");
           }
           loginCatalog = { apiRoot, models };
           return { type: "api_key", key: token, env: { apiRoot } };
