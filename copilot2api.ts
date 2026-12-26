@@ -194,6 +194,7 @@ function toChatModel(live: LiveModel, apiRoot: string): Model<ChatApi> | undefin
     cost: inherited?.cost ?? ZERO_COST,
     contextWindow: contextWindowOf(live),
     maxTokens: live.capabilities?.limits?.max_output_tokens ?? inherited?.maxTokens ?? 16384,
+    promptCache: inherited?.promptCache,
     compat: { ...(inherited?.api === api ? inherited.compat : undefined), ...compatOf(live, api) },
   };
 }
