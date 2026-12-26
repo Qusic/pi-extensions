@@ -446,9 +446,12 @@ export default function (pi: ExtensionAPI): void {
         if (!(await ctx.ui.confirm("Trim session", `Reclaim ${reclaimed}?\n${report}`))) return;
 
         await writeTrimmed(file, header, plan);
-        // pi still holds the untrimmed entries in memory, and a later fork would write them
-        // back, so re-open the file. switchSession() reloads it from disk.
-        await ctx.switchSession(file);
+        // pi still holds the untrimmed entries in memory, and continuing from one the trim dropped
+        // (via /tree) would link to an entry missing from the file, so re-open it from disk.
+        const { cancelled } = await ctx.switchSession(file);
+        if (cancelled) {
+          ctx.ui.notify("Session trimmed but not reloaded. Reopen it with /resume before continuing.", "warning");
+        }
       } catch (error) {
         ctx.ui.notify(`Session trim failed: ${(error as Error).message}`, "error");
       }
