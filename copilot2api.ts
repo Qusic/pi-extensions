@@ -22,11 +22,12 @@ import {
   type ThinkingLevelMap,
   anthropicMessagesApi,
   createProvider,
+  getClassifierApiProvider,
   isModelType,
   openAICompletionsApi,
   openAIResponsesApi,
 } from "@earendil-works/pi-ai/compat";
-import { builtinProviders, getBuiltinClassifierModels, getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
+import { getBuiltinClassifierModels, getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const PROVIDER = "copilot2api";
@@ -71,8 +72,6 @@ const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 const COPILOT_CHAT_MODELS = new Map(getBuiltinModels("github-copilot").map((model) => [model.id, model]));
 const COPILOT_CLASSIFIER_MODELS = new Map(getBuiltinClassifierModels("github-copilot").map((model) => [model.id, model]));
-// pi exposes its decision API clients to extensions only through its providers.
-const copilotClassify = builtinProviders().find((provider) => provider.id === "github-copilot")?.classify;
 
 // Endpoint and authentication
 
@@ -114,9 +113,9 @@ function endpointsOf(live: LiveModel): Set<string> {
   return new Set((live.supported_endpoints ?? []).map((endpoint) => endpoint.trim().replace(/^\/v1/, "")));
 }
 
-// copilot2api serves every API under /v1. pi's Anthropic client and its Copilot decision clients add the /v1 themselves.
+// copilot2api serves every API under /v1. pi's Anthropic client adds the /v1 itself.
 function baseUrlOf(apiRoot: string, api: string): string {
-  return ["anthropic-messages", "openai-decisions", "typesafe-system-one"].includes(api) ? apiRoot : `${apiRoot}/v1`;
+  return api === "anthropic-messages" ? apiRoot : `${apiRoot}/v1`;
 }
 
 function resolveApi(live: LiveModel): ChatApi {
@@ -383,10 +382,7 @@ export function createCopilot2ApiProvider() {
       "openai-responses": openAIResponsesApi(),
       "openai-completions": openAICompletionsApi(),
     },
-    classifiers: copilotClassify && {
-      "openai-decisions": { classify: copilotClassify },
-      "typesafe-system-one": { classify: copilotClassify },
-    },
+    classifiers: Object.fromEntries(CLASSIFIER_ENDPOINTS.map(([, api]) => [api, getClassifierApiProvider(api)])),
     images: { [IMAGES_API]: { generateImages } },
   });
   return {
