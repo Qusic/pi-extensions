@@ -304,15 +304,16 @@ async function generateImages(
       output_format?: string;
       usage?: { input_tokens?: number; output_tokens?: number };
     };
-    const mimeType = `image/${body.output_format ?? "png"}`;
-    for (const { b64_json: data } of body.data ?? []) {
-      if (data) result.output.push({ type: "image", data, mimeType });
-    }
     if (body.usage) {
       const { input_tokens: input = 0, output_tokens: output = 0 } = body.usage;
       const cost = { ...ZERO_COST, total: 0 };
       result.usage = { input, output, cacheRead: 0, cacheWrite: 0, totalTokens: input + output, cost };
     }
+    const mimeType = `image/${body.output_format ?? "png"}`;
+    for (const { b64_json: data } of body.data ?? []) {
+      if (data) result.output.push({ type: "image", data, mimeType });
+    }
+    if (!result.output.length) throw new Error(`copilot2api /v1/${request.path} returned no images`);
   } catch (error) {
     result.stopReason = options?.signal?.aborted ? "aborted" : "error";
     result.errorMessage = error instanceof Error ? error.message : String(error);
